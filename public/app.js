@@ -67,12 +67,18 @@ async function boot() {
   loadJobs();
 
   const saved = localStorage.getItem("wj_user");
-  if (saved) { state.user = JSON.parse(saved); showDone(state.user); pollStatus(); }
+  if (saved) {
+    state.user = JSON.parse(saved);
+    showDone(state.user);
+    // The profile itself is readable only through this browser's session cookie.
+    api("/api/me").then(me => { state.user = { ...state.user, ...me }; showDone(state.user); pollStatus(); })
+      .catch(() => { const s = $("#link-status"); if (s) { s.textContent = "حسابك محفوظ في البوت — تحكّم في إعداداتك من هناك بـ /me"; } });
+  }
 }
 
 async function loadStats() {
   try {
-    const h = await api("/healthz");
+    const h = await api("/api/stats");
     $("#stat-jobs").textContent = h.offers || 0;
   } catch {}
 }
@@ -145,7 +151,7 @@ function pollStatus() {
   clearInterval(pollTimer);
   pollTimer = setInterval(async () => {
     try {
-      const s = await api("/api/status/" + state.user.id);
+      const s = await api("/api/me");
       const el2 = $("#link-status");
       if (s.linked) {
         el2.textContent = "✅ تلغرام مربوط — أول ما تنزل وظيفة تخصك، توصلك هنا.";

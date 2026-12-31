@@ -19,10 +19,53 @@ const log = (...a) => console.log(new Date().toISOString(), ...a);
 
 const MIME = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json; charset=utf-8", ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".webmanifest": "application/manifest+json", ".txt": "text/plain; charset=utf-8" };
 
-function json(res, code, obj) {
+function json(res, code, obj, extra) {
   const b = JSON.stringify(obj);
-  res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "content-length": Buffer.byteLength(b) });
+  const headers = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "content-length": Buffer.byteLength(b) };
+  if (extra) for (const k of Object.keys(extra)) headers[k] = extra[k];
+  res.writeHead(code, headers);
   res.end(b);
+}
+
+// --- identity helpers -------------------------------------------------------
+// A profile is private: it is readable only by the browser that created it
+// (HttpOnly session cookie) or by an admin request carrying the admin key.
+const sha256 = v => crypto.createHash("sha256").update(String(v)).digest("hex");
+const SESSION_DAYS = 30;
+const LINK_TOKEN_MIN = 30;
+
+function cookies(req) {
+  const out = {};
+  const raw = req.headers.cookie || "";
+  for (const part of raw.split(";")) {
+    const i = part.indexOf("=");
+    if (i < 1) continue;
+    out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return out;
+}
+
+function isAdmin(req) {
+  return !!ADMIN_KEY && req.headers["x-admin-key"] === ADMIN_KEY;
+}
+
+async function sessionUser(req) {
+  const raw = cookies(req).wj_session;
+  if (!raw || raw.length < 20) return null;
+  const rows = await store.all("SELECT user_id FROM sessions WHERE token_hash = ? AND expires_at > ?", [sha256(raw), new Date().toISOString()]);
+  if (!rows.length) return null;
+  const u = await store.all("SELECT id, tg_chat_id, specialty, wilaya, level, alert_mode, active FROM users WHERE id = ?", [rows[0].user_id]);
+  return u[0] || null;
+}
+
+function profileJson(u) {
+  return { id: u.id, linked: !!u.tg_chat_id, specialty: u.specialty, wilaya: u.wilaya, level: u.level, alert_mode: u.alert_mode, active: !!u.active };
+}
+
+function setSessionCookie(req, res, token) {
+  const proto = (req.headers["x-forwarded-proto"] || "").split(",")[0].trim();
+  const secure = proto === "https" ? "; Secure" : "";
+  res.setHeader("set-cookie", `wj_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}${secure}`);
 }
 
 async function body(req) {
@@ -39,10 +82,13 @@ function publicOffer(o) {
 async function handleApi(req, res, url) {
   const p = url.pathname;
 
-  if (p === "/healthz") {
+  // Public health check: says whether the service is up, nothing about its data.
+  if (p === "/healthz") return json(res, 200, { ok: true });
+
+  // Public aggregate the landing page shows: how many offers we track.
+  if (p === "/api/stats") {
     const o = await store.all("SELECT count(*) AS n FROM offers");
-    const u = await store.all("SELECT count(*) AS n FROM users");
-    return json(res, 200, { ok: true, db: store.dbMode(), offers: Number(o[0].n), users: Number(u[0].n), bot: getBotUsername(), uptime: Math.round(process.uptime()) });
+    return json(res, 200, { offers: Number(o[0].n) });
   }
 
   if (p === "/api/config") {
@@ -89,16 +135,36 @@ async function handleApi(req, res, url) {
       "INSERT INTO users (id, name, specialty, spec_keys, wilaya, level, alert_mode, active, created_at) VALUES (?,?,?,?,?,?,?,?,?)",
       [id, b.name ? String(b.name).slice(0, 60) : null, specialty, JSON.stringify(keys.filter(Boolean)), wilaya, level, "instant", 1, new Date().toISOString()]
     );
+    // Browser session: proves this browser owns the profile on later reads.
+    const sess = crypto.randomBytes(32).toString("base64url");
+    const now = Date.now();
+    await store.run("INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?,?,?,?)",
+      [sha256(sess), id, new Date(now).toISOString(), new Date(now + SESSION_DAYS * 864e5).toISOString()]);
+    // Telegram link token: single use, expires in 30 minutes, useless on its own.
+    const linkTok = crypto.randomBytes(24).toString("base64url");
+    await store.run("INSERT INTO link_tokens (token_hash, user_id, created_at, expires_at, used_at) VALUES (?,?,?,?,NULL)",
+      [sha256(linkTok), id, new Date(now).toISOString(), new Date(now + LINK_TOKEN_MIN * 60000).toISOString()]);
+    setSessionCookie(req, res, sess);
     const bot = getBotUsername();
-    return json(res, 200, { id, deep_link: bot ? `https://t.me/${bot}?start=${id}` : null, bot_username: bot });
+    return json(res, 200, { id, deep_link: bot ? `https://t.me/${bot}?start=${linkTok}` : null, bot_username: bot });
   }
 
+  // Own profile, read through the browser session cookie. No id is accepted
+  // from the caller, so one visitor can never read another visitor's profile.
+  if (p === "/api/me" && req.method === "GET") {
+    const u = await sessionUser(req);
+    if (!u) return json(res, 401, { error: "no_session" });
+    return json(res, 200, profileJson(u));
+  }
+
+  // Legacy path kept for the owner's own session and for admin debugging.
   if (p.startsWith("/api/status/")) {
     const id = p.split("/").pop();
+    const u = await sessionUser(req);
+    if (!isAdmin(req) && (!u || u.id !== id)) return json(res, 403, { error: "forbidden" });
     const rows = await store.all("SELECT id, tg_chat_id, specialty, wilaya, level, alert_mode, active FROM users WHERE id = ?", [id]);
     if (!rows.length) return json(res, 404, { error: "not found" });
-    const u = rows[0];
-    return json(res, 200, { id: u.id, linked: !!u.tg_chat_id, specialty: u.specialty, wilaya: u.wilaya, level: u.level, alert_mode: u.alert_mode, active: !!u.active });
+    return json(res, 200, profileJson(rows[0]));
   }
 
   // Public "tick": wakes the service and runs a sync. Rate-limited so it cannot be used
@@ -108,17 +174,18 @@ async function handleApi(req, res, url) {
     const ageMs = last ? Date.now() - Date.parse(last) : Infinity;
     if (ageMs < 4 * 60 * 1000) return json(res, 200, { ok: true, skipped: true, last_sync: last });
     const r = await runSync();
-    return json(res, 200, { ok: true, ...r });
+    // Tiny response on purpose: external uptime pingers reject large bodies.
+    return json(res, 200, { ok: true, inserted: r.inserted || 0, alerts: r.alerts || 0 });
   }
 
   if (p === "/api/admin/sync" && req.method === "POST") {
-    if (!ADMIN_KEY || req.headers["x-admin-key"] !== ADMIN_KEY) return json(res, 403, { error: "forbidden" });
+    if (!isAdmin(req)) return json(res, 403, { error: "forbidden" });
     const r = await runSync();
     return json(res, 200, r);
   }
 
   if (p === "/api/admin/card") {
-    if (!ADMIN_KEY || req.headers["x-admin-key"] !== ADMIN_KEY) return json(res, 403, { error: "forbidden" });
+    if (!isAdmin(req)) return json(res, 403, { error: "forbidden" });
     const id = url.searchParams.get("id");
     const rows = id ? await store.all("SELECT * FROM offers WHERE id = ?", [id]) : await store.all("SELECT * FROM offers ORDER BY first_seen DESC LIMIT 1");
     if (!rows.length) return json(res, 404, { error: "no offer" });
@@ -131,7 +198,7 @@ async function handleApi(req, res, url) {
   }
 
   if (p === "/api/admin/tg") {
-    if (!ADMIN_KEY || req.headers["x-admin-key"] !== ADMIN_KEY) return json(res, 403, { error: "forbidden" });
+    if (!isAdmin(req)) return json(res, 403, { error: "forbidden" });
     const { tg } = await import("./lib/telegram.js");
     const out = { bot: getBotUsername(), token_set: hasToken(), offset: await store.getKV("tg_offset") };
     try { const w = await tg("getWebhookInfo", {}); out.webhook = w.url || null; out.pending = w.pending_update_count ?? null; out.last_error = w.last_error_message || null; }
@@ -142,7 +209,7 @@ async function handleApi(req, res, url) {
   }
 
   if (p === "/api/admin/stats") {
-    if (!ADMIN_KEY || req.headers["x-admin-key"] !== ADMIN_KEY) return json(res, 403, { error: "forbidden" });
+    if (!isAdmin(req)) return json(res, 403, { error: "forbidden" });
     const offers = await store.all("SELECT count(*) AS n FROM offers");
     const users = await store.all("SELECT count(*) AS n FROM users");
     const linked = await store.all("SELECT count(*) AS n FROM users WHERE tg_chat_id IS NOT NULL");

@@ -43,11 +43,13 @@ SQLITE_PATH=/tmp/jobs.db ADMIN_KEY=devkey PORT=8080 node server.js
 
 ## واجهة API
 
-- `GET /healthz` — حالة الخدمة وعدد العروض والمستخدمين.
+- `GET /healthz` — حالة الخدمة فقط (`{ok:true}`).
+- `GET /api/stats` — عدد العروض (إحصاء عام).
 - `GET /api/config` — التخصصات، الولايات، المستويات، اسم البوت.
 - `GET /api/jobs?q=&wilaya=&spec=&limit=` — العروض مع فلترة.
 - `POST /api/register` — `{specialty, wilaya, level, free_text?}` → `{id, deep_link}`.
-- `GET /api/status/:id` — هل ربط المستخدم تلغرام؟
+- `GET /api/me` — ملف صاحب الجلسة (كوكي `wj_session` فقط، لا يقبل معرّفاً من الخارج).
+- `GET /api/status/:id` — للأدمن أو لصاحب الجلسة نفسها فقط.
 - `POST /api/admin/sync` — جلب فوري (يتطلب ترويسة `x-admin-key`).
 - `GET /api/admin/stats` — إحصائيات (نفس المفتاح).
 
