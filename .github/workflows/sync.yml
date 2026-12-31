@@ -1,0 +1,32 @@
+# Fetch + alert without depending on the web service: this job runs on GitHub's
+# schedule, talks to the database directly and sends the Telegram alerts itself.
+name: sync
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: jobs-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install dependencies
+        run: npm ci --omit=dev
+      - name: Fetch sources and send alerts
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          APP_URL: ${{ vars.APP_URL }}
+        run: node scripts/run-sync.js

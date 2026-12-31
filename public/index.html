@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#5B21B6">
+<title>وظيفتي — تنبيهات الوظائف في الجزائر</title>
+<meta name="description" content="سجّل تخصصك وولايتك، وأول ما تنزل وظيفة تخصك يوصلك تنبيه على تلغرام. مجاني 100%.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Noto+Color+Emoji&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/app.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%235B21B6'/%3E%3Ctext x='32' y='44' font-size='34' text-anchor='middle' fill='white' font-family='sans-serif'%3E%D9%88%3C/text%3E%3C/svg%3E">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap top-inner">
+    <a class="brand" href="/">
+      <span class="brand-mark">و</span>
+      <span class="brand-text">وظيفتي<small>تنبيهات الوظائف · الجزائر</small></span>
+    </a>
+    <a class="btn btn-ghost btn-sm" href="#jobs">آخر العروض</a>
+  </div>
+</header>
+
+<main>
+  <section class="hero wrap">
+    <span class="pill">🇩🇿 مجاني 100% · بلا بطاقة</span>
+    <h1>أول ما تنزل وظيفة تخصك،<br><span class="grad">تلغرام يخبرك</span></h1>
+    <p class="lead">سجّل تخصصك وولايتك. حنا نراقبو مواقع التوظيف الجزائرية وقنوات تلغرام 24 ساعة — وأول ما يطلع عرض يخصك، يوصلك تنبيه على تلغرام في دقائق.</p>
+    <div class="hero-stats" id="stats">
+      <div class="stat"><b id="stat-jobs">—</b><span>عرض متابع</span></div>
+      <div class="stat"><b id="stat-sources">3</b><span>مصادر حية</span></div>
+      <div class="stat"><b>24/7</b><span>مراقبة</span></div>
+    </div>
+  </section>
+
+  <section class="wrap" id="setup">
+    <div class="card setup">
+      <div class="setup-head">
+        <h2>فعّل التنبيهات في 30 ثانية</h2>
+        <p>3 خطوات برك، وبعدها ما عادش تحتاج تقلّب في المواقع.</p>
+      </div>
+
+      <div class="step">
+        <span class="step-n">1</span>
+        <div class="step-body">
+          <label class="lbl">واش تخصصك؟</label>
+          <div class="chips" id="spec-chips"></div>
+          <input id="free-text" class="input hidden" type="text" placeholder="اكتب تخصصك بكلماتك (مثلاً: نجار، مصور، مترجم)">
+        </div>
+      </div>
+
+      <div class="step">
+        <span class="step-n">2</span>
+        <div class="step-body">
+          <label class="lbl">فين تحب تخدم؟</label>
+          <select id="wilaya" class="input"></select>
+          <label class="lbl" style="margin-top:14px">مستواك الدراسي</label>
+          <select id="level" class="input"></select>
+        </div>
+      </div>
+
+      <div class="step">
+        <span class="step-n">3</span>
+        <div class="step-body">
+          <label class="lbl">اربط تلغرام</label>
+          <p class="hint">نصنعو حسابك، ومن بعد نعطوك زر يفتح تلغرام ويفعّل التنبيهات في ضغطة.</p>
+          <button id="go" class="btn btn-primary btn-block">فعّل التنبيهات مجاناً ←</button>
+          <p class="err hidden" id="err"></p>
+        </div>
+      </div>
+
+      <div class="done hidden" id="done">
+        <div class="done-icon">✅</div>
+        <h3>حسابك واجد!</h3>
+        <p>بقى خطوة وحدة: اضغط الزر تحت باش تربط تلغرام وتستقبل التنبيهات.</p>
+        <a id="tg-link" class="btn btn-tg btn-block" href="#" target="_blank" rel="noopener">افتح تلغرام وفعّل التنبيهات</a>
+        <p class="status" id="link-status">⏳ نستناو نربطو حسابك…</p>
+        <button class="btn btn-ghost btn-block btn-sm" id="restart">تسجيل جديد</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap" id="jobs">
+    <div class="sec-head">
+      <h2>آخر العروض</h2>
+      <span class="muted" id="jobs-count"></span>
+    </div>
+    <div class="filters">
+      <input id="q" class="input" type="search" placeholder="قلّب: كلمة، شركة، مدينة…">
+      <select id="f-wilaya" class="input"></select>
+      <select id="f-spec" class="input"></select>
+    </div>
+    <div id="job-list" class="job-list"></div>
+    <button id="more" class="btn btn-ghost btn-block hidden">زيد العروض</button>
+  </section>
+
+  <section class="wrap how">
+    <h2>كيفاش يخدم؟</h2>
+    <div class="grid3">
+      <div class="mini"><span>🔎</span><h3>نراقبو</h3><p>مواقع التوظيف الجزائرية وقنوات تلغرام — كل 5 دقائق.</p></div>
+      <div class="mini"><span>🧠</span><h3>نطابقو</h3><p>تخصصك + ولايتك + مستواك، بلا عروض ما تخصكش.</p></div>
+      <div class="mini"><span>⚡</span><h3>نبعثو</h3><p>تنبيه فوري على تلغرام، ولا خلاصة يومية إذا تحب.</p></div>
+    </div>
+    <p class="sources" id="sources-line"></p>
+  </section>
+</main>
+
+<footer class="foot wrap">
+  <p><b>وظيفتي</b> — مشروع جزائري مجاني. التنبيهات على تلغرام، والتطبيق ما يطلبش لا بطاقة لا اشتراك.</p>
+  <p class="muted">العروض مصدرها مواقع وقنوات عمومية، والتوظيف النهائي دايمًا عند الشركة المعلنة.</p>
+</footer>
+
+<script src="/app.js" type="module"></script>
+</body>
+</html>

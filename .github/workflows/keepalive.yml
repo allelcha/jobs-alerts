@@ -1,0 +1,34 @@
+# Render's free web service sleeps after 15 minutes without traffic, which pauses the
+# source poller and the Telegram alerts. This job wakes the service and asks it to run a
+# sync right now, so alerts keep flowing even after a sleep.
+name: keepalive
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Wake the app
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          if [ -z "$APP_URL" ]; then echo "APP_URL variable is not set"; exit 1; fi
+          for i in 1 2 3; do
+            code=$(curl -s -o /dev/null -m 90 -w '%{http_code}' "$APP_URL/healthz" || true)
+            echo "health attempt $i -> HTTP $code"
+            [ "$code" = "200" ] && break
+            sleep 20
+          done
+
+      - name: Run a sync now
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          curl -sS -m 150 -X POST "$APP_URL/api/tick" | head -c 400
